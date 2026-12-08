@@ -16,7 +16,7 @@ import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 import { collectStreamBody, getResponse } from './lib/net-helpers';
-import { defer, ifdescribe, ifit, isWayland, listen, waitUntil } from './lib/spec-helpers';
+import { defer, ifdescribe, ifit, isWayland, listen, spawnAndWait, waitUntil } from './lib/spec-helpers';
 import { closeWindow, closeAllWindows } from './lib/window-helpers';
 import {
   makeXdgMockDirectories,
@@ -1113,6 +1113,23 @@ describe('app module', () => {
   });
 
   ifdescribe(process.platform !== 'linux')('accessibility support functionality', () => {
+    ifit(process.platform === 'win32')('honors disabled platform accessibility for WM_GETOBJECT', async function () {
+      this.timeout(30000);
+      const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'electron-platform-ax-'));
+      try {
+        const fixture = path.join(fixturesPath, 'api', 'platform-accessibility.js');
+        const { code, stdout, stderr } = await spawnAndWait(process.execPath, [
+          '--disable-platform-accessibility-integration',
+          `--user-data-dir=${userData}`,
+          fixture
+        ], { timeout: 25000 });
+        expect(code, stderr).to.equal(0);
+        expect(JSON.parse(stdout.trim())).to.deep.equal({ before: false, after: false });
+      } finally {
+        fs.rmSync(userData, { recursive: true, force: true });
+      }
+    });
+
     it('is mutable', () => {
       const values = [false, true, false];
       const setters: Array<(arg: boolean) => void> = [
