@@ -18,7 +18,8 @@ or by setting flags in third-party native software.
 By using the [`app.setAccessibilitySupportEnabled(enabled)`][setAccessibilitySupportEnabled]
 API, you can manually expose Chrome's accessibility tree to users in the application preferences.
 Note that the user's system assistive utilities have priority over this setting and
-will override it.
+will override it. On Windows, `--disable-platform-accessibility-integration` blocks
+automatic activation by screen readers. Apps can still enable accessibility explicitly.
 
 ### Within third-party software
 

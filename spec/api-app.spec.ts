@@ -21,9 +21,11 @@ import {
   getSpecTimeout,
   ifdescribe,
   ifit,
+  isTestingBindingAvailable,
   isWayland,
   listen,
   spawnAndWait,
+  startRemoteControlApp,
   waitUntil
 } from './lib/spec-helpers.ts';
 import { runInUtilityProcess } from './lib/utility-process-helpers.ts';
@@ -1324,6 +1326,36 @@ describe('app module', () => {
       expect(app.getLoginItemSettings()).toEqual(expectation);
     });
   });
+
+  // The NarratorRunning mutex is shared across the Windows session.
+  ifit(process.platform === 'win32' && isTestingBindingAvailable()).each([
+    { disabled: false, preEnabled: false, events: [true] },
+    { disabled: true, preEnabled: false, events: [] },
+    { disabled: false, preEnabled: true, events: [] }
+  ])(
+    'handles WM_GETOBJECT with platform activation disabled=$disabled and accessibility preEnabled=$preEnabled',
+    { tags: ['serial'] },
+    async ({ disabled, preEnabled, events }) => {
+      const rc = await startRemoteControlApp(disabled ? ['--disable-platform-accessibility-integration'] : []);
+      const result = await rc.remotely((preEnabled: boolean) => {
+        const { app, BrowserWindow } = require('electron');
+        const win = new BrowserWindow({ show: false });
+        if (preEnabled) {
+          app.setAccessibilitySupportEnabled(true);
+          app.setAccessibilitySupportFeatures([...app.getAccessibilitySupportFeatures(), 'screenReader']);
+        }
+        const events: boolean[] = [];
+        app.on('accessibility-support-changed', (_: unknown, enabled: boolean) => events.push(enabled));
+        const testing = process._linkedBinding('electron_common_testing');
+        if (!testing.simulateScreenReaderRequest(win)) throw new Error('Failed to simulate screen reader');
+        const state = { enabled: app.accessibilitySupportEnabled, events: [...events] };
+        // Explicit activation still works, and releasing it must not cancel the screen reader's request.
+        app.setAccessibilitySupportEnabled(!preEnabled);
+        return { ...state, afterToggle: app.accessibilitySupportEnabled };
+      }, preEnabled);
+      expect(result).toEqual({ enabled: !disabled, events, afterToggle: true });
+    }
+  );
 
   ifdescribe(process.platform !== 'linux')('accessibility support functionality', () => {
     // These tests toggle a process-wide AXMode. Turn it back off so the rest of

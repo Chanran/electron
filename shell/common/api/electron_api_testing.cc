@@ -72,6 +72,9 @@
 #include <CoreFoundation/CoreFoundation.h>
 #elif BUILDFLAG(IS_WIN)
 #include <windows.h>
+
+#include "base/win/scoped_handle.h"
+#include "shell/common/gin_converters/native_window_converter.h"
 #endif
 
 namespace {
@@ -410,6 +413,18 @@ std::optional<gin_helper::Promise<void>>& GetHeldPromise() {
   return held_promise;
 }
 
+#if BUILDFLAG(IS_WIN)
+bool SimulateScreenReaderRequest(electron::NativeWindow* window) {
+  const HWND hwnd = window ? window->GetAcceleratedWidget() : nullptr;
+  base::win::ScopedHandle narrator(
+      ::CreateMutex(nullptr, false, L"NarratorRunning"));
+  if (!hwnd || !narrator.is_valid())
+    return false;
+  ::SendMessageW(hwnd, WM_GETOBJECT, 0, OBJID_CLIENT);
+  return true;
+}
+#endif
+
 // Fires every window's pending debounced window-state save now. Bounds only
 // reach PrefService when the 200ms timer started by
 // NativeWindow::DebouncedSaveWindowState runs, which a test would otherwise
@@ -698,6 +713,9 @@ void Initialize(v8::Local<v8::Object> exports,
   dict.SetMethod<&SettlePromiseOutsideTask>("settlePromiseOutsideTask");
   dict.SetMethod<&CollectGarbageBeforeFinalizationForTesting>(
       "collectGarbageBeforeFinalizationForTesting");
+#if BUILDFLAG(IS_WIN)
+  dict.SetMethod<&SimulateScreenReaderRequest>("simulateScreenReaderRequest");
+#endif
   dict.SetMethod<&FlushPendingWindowStateSaves>("flushPendingWindowStateSaves");
   dict.SetMethod<&CommitPendingLocalStateWrites>(
       "commitPendingLocalStateWrites");

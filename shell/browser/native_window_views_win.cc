@@ -329,11 +329,12 @@ bool NativeWindowViews::PreHandleMSG(UINT message,
       checked_for_a11y_support_ = true;
 
       auto* const axState = content::BrowserAccessibilityState::GetInstance();
-      if (axState && axState->GetAccessibilityMode() != ui::kAXModeComplete) {
-        scoped_accessibility_mode_ =
-            content::BrowserAccessibilityState::GetInstance()
-                ->CreateScopedModeForProcess(ui::kAXModeComplete);
-        Browser::Get()->OnAccessibilitySupportChanged();
+      if (axState) {
+        const auto previous_mode = axState->GetAccessibilityMode();
+        scoped_accessibility_mode_ = axState->CreateScopedModeForProcess(
+            ui::kAXModeComplete | ui::AXMode::kFromPlatform);
+        if (axState->GetAccessibilityMode() != previous_mode)
+          Browser::Get()->OnAccessibilitySupportChanged();
       }
 
       return false;
